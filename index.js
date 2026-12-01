@@ -30,6 +30,7 @@ const guildSettings = require('./guildSettings');
 const tempVoice = require('./tempVoice');
 const vcAfk = require('./vcAfk');
 const levels = require('./levels');
+const activities = require('./activities');
 const { startWebServer } = require('./webServer');
 
 // Configuration
@@ -1279,7 +1280,18 @@ client.once(Events.ClientReady, async c => {
             new SlashCommandBuilder()
                 .setName('level')
                 .setDescription('View your or another member\'s level, XP, and rank card')
-                .addUserOption(opt => opt.setName('user').setDescription('The user to inspect').setRequired(false))
+                .addUserOption(opt => opt.setName('user').setDescription('The user to inspect').setRequired(false)),
+            new SlashCommandBuilder()
+                .setName('activity')
+                .setDescription('Manage your lovelyshell Custom Discord Activity')
+                .addSubcommand(sub =>
+                    sub.setName('status')
+                        .setDescription('View your current lovelyshell Custom Activity and website link')
+                )
+                .addSubcommand(sub =>
+                    sub.setName('clear')
+                        .setDescription('Clear your active lovelyshell Custom Activity')
+                )
         ];
 
         if (c.application) {
@@ -1747,9 +1759,35 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
 // ----------------- INTERACTIVE TICKET & HELP LISTENER -----------------
 client.on(Events.InteractionCreate, async interaction => {
     try {
-        // Handle Slash Commands (/levels, /rank, /level)
+        // Handle Slash Commands (/levels, /rank, /level, /activity)
         if (interaction.isChatInputCommand()) {
             const { commandName } = interaction;
+            if (commandName === 'activity') {
+                const subCmd = interaction.options.getSubcommand(false) || 'status';
+                if (subCmd === 'clear') {
+                    activities.clearActiveActivity(interaction.user.id);
+                    return interaction.reply({
+                        content: '✅ Cleared your active **lovelyshell** Custom Activity.',
+                        ephemeral: true
+                    });
+                }
+                const active = activities.getActiveActivity(interaction.user.id);
+                const syncKey = activities.getOrCreateSyncKey(interaction.user.id);
+                const typeNames = { 0: 'Playing', 2: 'Listening to', 3: 'Watching', 5: 'Competing in' };
+                const siteUrl = process.env.LOVELYSHELL_URL || 'https://lovelyshell.xyz';
+                if (!active || !active.activity) {
+                    return interaction.reply({
+                        content: `You don't have an active Custom Activity set yet.\nLog in at **${siteUrl}#activities** to create or pick one!\nYour RPC Sync Key: \`${syncKey}\``,
+                        ephemeral: true
+                    });
+                }
+                const act = active.activity;
+                const label = typeNames[act.type] || 'Playing';
+                return interaction.reply({
+                    content: `**Active lovelyshell Status:** ${label} **${act.name}**\n${act.details ? `> ${act.details}\n` : ''}${act.state ? `> ${act.state}\n` : ''}\nManage at **${siteUrl}#activities**\nYour RPC Sync Key: \`${syncKey}\``,
+                    ephemeral: true
+                });
+            }
             if (commandName === 'levels' || commandName === 'rank' || commandName === 'level') {
                 if (!interaction.guild) {
                     return interaction.reply({ content: '❌ Level commands can only be used inside a server!', ephemeral: true });
