@@ -176,7 +176,7 @@ function startWebServer(client) {
             client_id: clientId,
             redirect_uri: redirectUri,
             response_type: 'code',
-            scope: 'identify applications.commands',
+            scope: 'identify rpc rpc.activities.write',
             state
         });
 
