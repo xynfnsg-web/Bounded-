@@ -133,7 +133,7 @@ Discord button-driven support ticket channels with automatic permissions and del
 | :--- | :--- | :--- |
 | `,snipe` *(alias: `,s`)* | `,s` | Reveals the most recently deleted message and attachments in the current channel (all deletions also automatically logged to channel `1560394478395854859`) |
 | `,afk [reason]` | `,afk eating lunch` | Sets your AFK status with optional reason, adds `[AFK]` tag, alerts anyone who mentions you, and auto-removes upon your return message |
-| `.push [https_github_url] [msg]` | `.push` or `.push Update bot` | Pushes this project to GitHub without force (Admin only) |
+| `.push [--force] [https_github_url] [msg]` | `.push` or `.push --force` | Pushes this project to GitHub; `--force` replaces remote-only commits (Admin only) |
 | `.help` | `.help` | Opens full interactive command and feature manual |
 
 ### 🔔 Opt-in Reminder Commands (Slash)
@@ -152,11 +152,11 @@ Set `PING_DEFAULT_INTERVAL_MINUTES` in the environment to choose the default int
 
 ### 🚀 Pushing to GitHub
 You can push the bot to GitHub in either of two ways:
-1. **Via Discord:** Type `.push [optional HTTPS GitHub URL] [optional commit message]` (defaults to `https://github.com/xynfnsg-web/Bounded-`)
+1. **Via Discord:** Type `.push [--force] [optional HTTPS GitHub URL] [optional commit message]` (defaults to `https://github.com/xynfnsg-web/Bounded-`)
 2. **Via Desktop:** Double-click [`push.bat`](push.bat) or [`PUSH_BOUNDED.bat`](PUSH_BOUNDED.bat) to push to `https://github.com/xynfnsg-web/Bounded-`
 *(Environment files other than `.env.example`, `node_modules`, and configured data files are excluded by `.gitignore`; review changes before pushing.)*
 
-The desktop scripts operate only inside this project folder, initialize a local repository there if needed, and use a normal non-force push. They fetch and merge remote `main` first; resolve and stage any conflicts before retrying. Review the Git status and confirm before staging. The Discord `.push` command is administrator-only, accepts an optional HTTPS GitHub repository URL, and uses the same non-force merge behavior.
+The desktop scripts operate only inside this project folder, initialize a local repository there if needed, and require typing `FORCE` before replacing remote `main`. They use `--force-with-lease`, which refuses to push if the remote changes after the fetch. The Discord `.push` command is administrator-only; pass `--force` to replace remote history using the same lease protection. Force-pushing discards remote-only commits from the branch history.
 
 ### 📖 Help
 Type **`,help`** or **`,cmds`** in any server text channel to open the complete interactive guide.

@@ -2776,11 +2776,13 @@ client.on(Events.MessageCreate, async message => {
             let repoUrl = 'https://github.com/xynfnsg-web/Bounded-.git';
             let commitMsg = 'Update /bounded Discord Bot';
             let customRepo = false;
-            const looksLikeUrl = args[0] && (args[0].includes('://') || args[0].includes('github.com'));
+            const isForce = args.includes('--force') || args.includes('-f');
+            const cleanArgs = args.filter(arg => arg !== '--force' && arg !== '-f');
+            const looksLikeUrl = cleanArgs[0] && (cleanArgs[0].includes('://') || cleanArgs[0].includes('github.com'));
             if (looksLikeUrl) {
                 let parsedRepo;
                 try {
-                    parsedRepo = new URL(args[0]);
+                    parsedRepo = new URL(cleanArgs[0]);
                 } catch (_) {
                     return fastReply(message, { embeds: [makeEmbed('Invalid Repository URL', 'Use an HTTPS GitHub URL like `https://github.com/owner/repository.git`.', COLORS.DANGER)] });
                 }
@@ -2801,13 +2803,19 @@ client.on(Events.MessageCreate, async message => {
                 }
                 repoUrl = `https://github.com/${repoPath[1]}/${repoPath[2].replace(/\.git$/i, '')}.git`;
                 customRepo = true;
-                if (args.slice(1).length > 0) commitMsg = args.slice(1).join(' ');
-            } else if (args.length > 0) {
-                commitMsg = args.join(' ');
+                if (cleanArgs.slice(1).length > 0) commitMsg = cleanArgs.slice(1).join(' ');
+            } else if (cleanArgs.length > 0) {
+                commitMsg = cleanArgs.join(' ');
             }
 
             const statusMsg = await fastReply(message, {
-                embeds: [makeEmbed('Pushing to GitHub 🚀', 'Checking the project repository, staging changes, and pushing without force.', COLORS.PRIMARY)]
+                embeds: [makeEmbed(
+                    'Pushing to GitHub 🚀',
+                    isForce
+                        ? 'Force mode will replace remote-only commits on main (with a lease check).'
+                        : 'Checking the project repository, staging changes, and pushing without force.',
+                    isForce ? COLORS.WARNING : COLORS.PRIMARY
+                )]
             });
 
             const { execFile } = require('child_process');
@@ -2893,21 +2901,26 @@ client.on(Events.MessageCreate, async message => {
                 if (status) await runGit(['commit', '-m', commitMsg]);
 
                 await runGit(['fetch', 'origin', 'main']);
-                const remoteMain = await runGit(['branch', '--list', 'origin/main']);
-                if (remoteMain) {
-                    let remoteIsAncestor = false;
-                    try {
-                        await runGit(['merge-base', '--is-ancestor', 'origin/main', 'main']);
-                        remoteIsAncestor = true;
-                    } catch (error) {
-                        if (error.code !== 1) throw error;
-                    }
-                    if (!remoteIsAncestor) {
-                        await runGit(['merge', '--no-edit', '--allow-unrelated-histories', 'origin/main']);
+                if (!isForce) {
+                    const remoteMain = await runGit(['branch', '--list', 'origin/main']);
+                    if (remoteMain) {
+                        let remoteIsAncestor = false;
+                        try {
+                            await runGit(['merge-base', '--is-ancestor', 'origin/main', 'main']);
+                            remoteIsAncestor = true;
+                        } catch (error) {
+                            if (error.code !== 1) throw error;
+                        }
+                        if (!remoteIsAncestor) {
+                            await runGit(['merge', '--no-edit', '--allow-unrelated-histories', 'origin/main']);
+                        }
                     }
                 }
 
-                const stdout = await runGit(['push', '--set-upstream', 'origin', 'main']);
+                const pushArgs = isForce
+                    ? ['push', '--force-with-lease', '--set-upstream', 'origin', 'main']
+                    : ['push', '--set-upstream', 'origin', 'main'];
+                const stdout = await runGit(pushArgs);
 
                 const embed = new EmbedBuilder()
                     .setColor(COLORS.SUCCESS)
@@ -2926,11 +2939,13 @@ client.on(Events.MessageCreate, async message => {
                     .replace(/https?:\/\/[^/\s@]+@/gi, 'https://[redacted]@');
                 const hint = outputText.includes('CONFLICT') || outputText.includes('unmerged')
                     ? 'Resolve and stage the conflicted files, then retry the push.'
-                    : 'Remote history is merged when possible; resolve any conflicts and retry. Pushes are non-force.';
+                    : isForce
+                        ? 'Force mode uses --force-with-lease; if the remote changed after fetch, inspect it and retry.'
+                        : 'Remote history is merged when possible; resolve any conflicts and retry.';
                 const embed = new EmbedBuilder()
                     .setColor(COLORS.DANGER)
                     .setTitle('Push to GitHub Failed ❌')
-                    .setDescription(`\`\`\`\n${outputText.slice(0, 1200)}\n\`\`\`\n${hint}\n**Usage:** \`${PREFIX}push [https_github_url] [commit message]\``)
+                    .setDescription(`\`\`\`\n${outputText.slice(0, 1200)}\n\`\`\`\n${hint}\n**Usage:** \`${PREFIX}push [--force] [https_github_url] [commit message]\``)
                     .setTimestamp();
                 return statusMsg ? statusMsg.edit({ embeds: [embed] }).catch(() => {}) : fastReply(message, { embeds: [embed] });
             }

@@ -128,37 +128,35 @@ if errorlevel 1 (
 )
 
 echo.
-echo [*] Fetching the remote main branch...
+echo [*] Fetching remote main to protect against concurrent updates...
 git fetch origin main
 if errorlevel 1 goto :failed
-git show-ref --verify --quiet refs/remotes/origin/main
-if not errorlevel 1 (
-    git merge-base --is-ancestor origin/main main
-    if errorlevel 1 (
-        echo [*] Remote history is not yet in local main; merging it without overwriting remote commits...
-        git merge --no-edit --allow-unrelated-histories origin/main
-        if errorlevel 1 (
-            echo [ERROR] The histories have file conflicts. Resolve and stage the conflicted files, then run this script again.
-            goto :failed
-        )
-    )
+
+echo.
+echo [WARNING] Force-pushing will replace remote main and remove remote-only commits from its branch history.
+set "FORCE_CONFIRM="
+set /p "FORCE_CONFIRM=Type FORCE to overwrite remote main: "
+if not "%FORCE_CONFIRM%"=="FORCE" (
+    echo [*] Cancelled. The remote branch was not changed.
+    set "RESULT=0"
+    goto :finish
 )
 
 echo.
-echo [*] Pushing main to GitHub (without force)...
-git push --set-upstream origin main
+echo [*] Force-pushing main with a lease check...
+git push --force-with-lease --set-upstream origin main
 if errorlevel 1 goto :failed
 
 echo.
-echo [OK] Bounded pushed successfully.
-echo If GitHub rejected the push because the remote has newer commits, fetch and merge/rebase them before retrying.
+echo [OK] Bounded force-pushed successfully.
+echo The lease check will reject the push if the remote changed after the fetch.
 set "RESULT=0"
 goto :finish
 
 :failed
 set "RESULT=1"
 echo.
-echo [ERROR] Push failed. Review the Git output above; no force push was attempted.
+echo [ERROR] Push failed. Review the output above; the lease check protects against concurrent remote updates.
 
 :finish
 echo.
