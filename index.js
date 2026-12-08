@@ -2850,6 +2850,11 @@ client.on(Events.MessageCreate, async message => {
                     }
                 }
 
+                const unresolvedFiles = await runGit(['ls-files', '-u']);
+                if (unresolvedFiles) {
+                    throw new Error('Unresolved merge conflicts remain. Resolve and stage those files, then run the push command again.');
+                }
+
                 const gitPrefix = await runGit(['rev-parse', '--show-prefix']);
                 if (gitPrefix) {
                     const gitRoot = await runGit(['rev-parse', '--show-toplevel']);
@@ -2886,6 +2891,22 @@ client.on(Events.MessageCreate, async message => {
                 await runGit(['add', '-A']);
                 const status = await runGit(['status', '--porcelain']);
                 if (status) await runGit(['commit', '-m', commitMsg]);
+
+                await runGit(['fetch', 'origin', 'main']);
+                const remoteMain = await runGit(['branch', '--list', 'origin/main']);
+                if (remoteMain) {
+                    let remoteIsAncestor = false;
+                    try {
+                        await runGit(['merge-base', '--is-ancestor', 'origin/main', 'main']);
+                        remoteIsAncestor = true;
+                    } catch (error) {
+                        if (error.code !== 1) throw error;
+                    }
+                    if (!remoteIsAncestor) {
+                        await runGit(['merge', '--no-edit', '--allow-unrelated-histories', 'origin/main']);
+                    }
+                }
+
                 const stdout = await runGit(['push', '--set-upstream', 'origin', 'main']);
 
                 const embed = new EmbedBuilder()
@@ -2903,10 +2924,13 @@ client.on(Events.MessageCreate, async message => {
             } catch (error) {
                 const outputText = (error.gitOutput || error.message || String(error))
                     .replace(/https?:\/\/[^/\s@]+@/gi, 'https://[redacted]@');
+                const hint = outputText.includes('CONFLICT') || outputText.includes('unmerged')
+                    ? 'Resolve and stage the conflicted files, then retry the push.'
+                    : 'Remote history is merged when possible; resolve any conflicts and retry. Pushes are non-force.';
                 const embed = new EmbedBuilder()
                     .setColor(COLORS.DANGER)
                     .setTitle('Push to GitHub Failed ❌')
-                    .setDescription(`\`\`\`\n${outputText.slice(0, 1200)}\n\`\`\`\n**Usage:** \`${PREFIX}push [https_github_url] [commit message]\`\nPushes are non-force; resolve remote conflicts and retry.`)
+                    .setDescription(`\`\`\`\n${outputText.slice(0, 1200)}\n\`\`\`\n${hint}\n**Usage:** \`${PREFIX}push [https_github_url] [commit message]\``)
                     .setTimestamp();
                 return statusMsg ? statusMsg.edit({ embeds: [embed] }).catch(() => {}) : fastReply(message, { embeds: [embed] });
             }

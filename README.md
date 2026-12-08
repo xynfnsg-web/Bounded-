@@ -156,7 +156,7 @@ You can push the bot to GitHub in either of two ways:
 2. **Via Desktop:** Double-click [`push.bat`](push.bat) or [`PUSH_BOUNDED.bat`](PUSH_BOUNDED.bat) to push to `https://github.com/xynfnsg-web/Bounded-`
 *(Environment files other than `.env.example`, `node_modules`, and configured data files are excluded by `.gitignore`; review changes before pushing.)*
 
-The desktop scripts operate only inside this project folder, initialize a local repository there if needed, and use a normal non-force push. Review the Git status and confirm before staging. The Discord `.push` command is administrator-only, accepts an optional HTTPS GitHub repository URL, and also never force-pushes.
+The desktop scripts operate only inside this project folder, initialize a local repository there if needed, and use a normal non-force push. They fetch and merge remote `main` first; resolve and stage any conflicts before retrying. Review the Git status and confirm before staging. The Discord `.push` command is administrator-only, accepts an optional HTTPS GitHub repository URL, and uses the same non-force merge behavior.
 
 ### 📖 Help
 Type **`,help`** or **`,cmds`** in any server text channel to open the complete interactive guide.

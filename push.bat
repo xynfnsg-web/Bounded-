@@ -68,6 +68,13 @@ if /I not "%CURRENT_BRANCH%"=="main" (
     )
 )
 
+set "UNMERGED="
+for /f "delims=" %%F in ('git ls-files -u 2^>nul') do set "UNMERGED=1"
+if defined UNMERGED (
+    echo [ERROR] Unresolved merge conflicts are present. Resolve and stage those files, then run this script again.
+    goto :failed
+)
+
 set "DEFAULT_REMOTE=https://github.com/xynfnsg-web/Bounded-.git"
 set "CURRENT_REMOTE="
 for /f "delims=" %%R in ('git remote get-url origin 2^>nul') do set "CURRENT_REMOTE=%%R"
@@ -118,6 +125,23 @@ if errorlevel 1 (
     if errorlevel 1 goto :failed
 ) else (
     echo [*] No new staged changes; pushing existing commits.
+)
+
+echo.
+echo [*] Fetching the remote main branch...
+git fetch origin main
+if errorlevel 1 goto :failed
+git show-ref --verify --quiet refs/remotes/origin/main
+if not errorlevel 1 (
+    git merge-base --is-ancestor origin/main main
+    if errorlevel 1 (
+        echo [*] Remote history is not yet in local main; merging it without overwriting remote commits...
+        git merge --no-edit --allow-unrelated-histories origin/main
+        if errorlevel 1 (
+            echo [ERROR] The histories have file conflicts. Resolve and stage the conflicted files, then run this script again.
+            goto :failed
+        )
+    )
 )
 
 echo.
