@@ -133,8 +133,11 @@ Discord button-driven support ticket channels with automatic permissions and del
 | :--- | :--- | :--- |
 | `,snipe` *(alias: `,s`)* | `,s` | Reveals the most recently deleted message and attachments in the current channel (all deletions also automatically logged to channel `1560394478395854859`) |
 | `,afk [reason]` | `,afk eating lunch` | Sets your AFK status with optional reason, adds `[AFK]` tag, alerts anyone who mentions you, and auto-removes upon your return message |
+| `,ask <question>` *(alias: `,ai`)* | `,ask How does photosynthesis work?` | Ask the configured OpenAI model (10-second per-user cooldown) |
 | `.push [--force] [https_github_url] [msg]` | `.push` or `.push --force` | Pushes this project to GitHub; `--force` replaces remote-only commits (Admin only) |
 | `.help` | `.help` | Opens full interactive command and feature manual |
+
+Configure `OPENAI_API_KEY` and `BOTHOSTING_AI_MODEL` in `.env` or your hosting provider's environment settings to enable the AI command. The API key stays server-side and is never sent to Discord.
 
 ### 🔔 Opt-in Reminder Commands (Slash)
 | Command | Example | Description |

@@ -55,6 +55,8 @@ Scroll down to the **Environment Variables** section on Render and click **Add E
 | Key | Value | Description |
 | :--- | :--- | :--- |
 | `DISCORD_TOKEN` | `your_bot_token_here` | Your Discord Bot Token from [Discord Developer Portal](https://discord.com/developers/applications) |
+| `OPENAI_API_KEY` | `your_openai_api_key_here` | *(Optional; required for `,ask`)* Your OpenAI API key |
+| `BOTHOSTING_AI_MODEL` | `your_model_name` | *(Optional; required for `,ask`)* Model name used by the AI assistant |
 | `NODE_VERSION` | `22.12.0` | *(Recommended)* Uses modern Node LTS |
 
 ---

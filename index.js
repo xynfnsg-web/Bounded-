@@ -32,6 +32,7 @@ const vcAfk = require('./vcAfk');
 const levels = require('./levels');
 const activities = require('./activities');
 const pingSystem = require('./pingSystem');
+const { createChatCompletion } = require('./aiAssistant');
 const { startWebServer } = require('./webServer');
 
 // Configuration
@@ -90,6 +91,8 @@ const activeBlackjackGames = new Map();
 
 // Channel recent deleted messages cache for ,snipe command
 const snipes = new Map();
+const aiCooldowns = new Map();
+const AI_COOLDOWN_MS = 10000;
 
 // Discord Client Setup with aggressive memory caching & high-speed packet handling
 const client = new Client({
@@ -1631,6 +1634,7 @@ function getHelpCategoryEmbed(category, avatarUrl, serverName = null) {
                 `• \`${PREFIX}setmedia <#channel>\` — Lock a channel to photos/media only (Admin)\n` +
                 `• \`${PREFIX}unsetmedia <#channel>\` — Remove media-only restriction (Admin)\n\n` +
                 `**General Tools**\n` +
+                `• \`${PREFIX}ask <question>\` *(alias: \`${PREFIX}ai\`)* — Ask the configured AI assistant\n` +
                 `• \`${PREFIX}snipe\` *(alias: \`${PREFIX}s\`)* — Reveal recently deleted message/photo in channel\n` +
                 `• \`${PREFIX}afk [reason]\` — Set AFK status; notifies anyone who tags you & auto-removes on return\n` +
                 `• \`${PREFIX}help\` *(alias: \`${PREFIX}cmds\`)* — Open interactive help menu`
@@ -2438,6 +2442,88 @@ client.on(Events.MessageCreate, async message => {
         const args = message.content.slice(prefixUsed.length).trim().split(/ +/g);
         const cmd = args.shift()?.toLowerCase();
         if (!cmd) return;
+
+        if (cmd === 'ask' || cmd === 'ai') {
+            const prompt = args.join(' ').trim();
+            if (!prompt) {
+                return message.reply({
+                    content: `Usage: \`${prefixUsed}ask <question>\``,
+                    allowedMentions: { parse: [] }
+                });
+            }
+            if (prompt.length > 4000) {
+                return message.reply({
+                    content: 'Please keep your question under 4,000 characters.',
+                    allowedMentions: { parse: [] }
+                });
+            }
+            if (!process.env.OPENAI_API_KEY || !process.env.BOTHOSTING_AI_MODEL) {
+                return message.reply({
+                    content: 'The AI assistant is not configured. Please contact a bot administrator.',
+                    allowedMentions: { parse: [] }
+                });
+            }
+
+            const now = Date.now();
+            const cooldownUntil = aiCooldowns.get(userId) || 0;
+            if (now < cooldownUntil) {
+                const secondsLeft = Math.ceil((cooldownUntil - now) / 1000);
+                return message.reply({
+                    content: `Please wait ${secondsLeft} second(s) before asking another question.`,
+                    allowedMentions: { parse: [] }
+                });
+            }
+            for (const [id, expiresAt] of aiCooldowns) {
+                if (expiresAt <= now) aiCooldowns.delete(id);
+            }
+            aiCooldowns.set(userId, now + AI_COOLDOWN_MS);
+
+            try {
+                const answer = await createChatCompletion(prompt);
+                const content = answer.choices[0]?.message?.content?.trim();
+                if (!content) {
+                    return message.reply({
+                        content: 'The AI did not return a text response. Please try again.',
+                        allowedMentions: { parse: [] }
+                    });
+                }
+
+                const maxResponseLength = 7600;
+                const response = content.length > maxResponseLength
+                    ? `${content.slice(0, maxResponseLength - 24).trimEnd()}\n…(response shortened)`
+                    : content;
+                const chunks = [];
+                for (let offset = 0; offset < response.length;) {
+                    let end = Math.min(offset + 1900, response.length);
+                    if (
+                        end < response.length &&
+                        response.charCodeAt(end - 1) >= 0xD800 &&
+                        response.charCodeAt(end - 1) <= 0xDBFF
+                    ) {
+                        end -= 1;
+                    }
+                    chunks.push(response.slice(offset, end));
+                    offset = end;
+                }
+                await message.reply({
+                    content: chunks.shift(),
+                    allowedMentions: { parse: [] }
+                });
+                for (const chunk of chunks) {
+                    await message.channel.send({
+                        content: chunk,
+                        allowedMentions: { parse: [] }
+                    });
+                }
+            } catch (err) {
+                console.error('[AI ASSISTANT] Request failed:', err.message || err);
+                return message.reply({
+                    content: 'The AI request failed. Please try again later.',
+                    allowedMentions: { parse: [] }
+                });
+            }
+            return;
+        }
 
         const voiceChannel = message.member?.voice?.channel;
 
